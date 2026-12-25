@@ -2,18 +2,16 @@ package pl.vistula.eventfinder.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
 
-/**
- * A user-saved event. Core and category fields are a snapshot copied from the
- * Eventer.im search result at save time, since the upstream event can change
- * or disappear after it is saved.
- */
 @Entity
 @Table(name = "favorite_events")
 public class FavoriteEvent {
@@ -22,7 +20,11 @@ public class FavoriteEvent {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false, updatable = false)
+    private AppUser owner;
+
+    @Column(nullable = false)
     private String externalEventId;
 
     @Column(nullable = false)
@@ -40,6 +42,7 @@ public class FavoriteEvent {
 
     private String categoryName;
 
+    @Column(length = 2048)
     private String imageUrl;
 
     private Double latitude;
@@ -59,13 +62,13 @@ public class FavoriteEvent {
     private Instant savedAt;
 
     protected FavoriteEvent() {
-        // required by JPA
     }
 
-    public FavoriteEvent(String externalEventId, String name, Instant startsAt, Instant endsAt,
+    public FavoriteEvent(AppUser owner, String externalEventId, String name, Instant startsAt, Instant endsAt,
                           String venueName, String city, String categoryKey, String categoryName,
                           String imageUrl, Double latitude, Double longitude, Boolean isFree,
                           String currency, Long minPriceMinor, String notes) {
+        this.owner = owner;
         this.externalEventId = externalEventId;
         this.name = name;
         this.startsAt = startsAt;
@@ -86,6 +89,10 @@ public class FavoriteEvent {
 
     public Long getId() {
         return id;
+    }
+
+    public AppUser getOwner() {
+        return owner;
     }
 
     public String getExternalEventId() {
