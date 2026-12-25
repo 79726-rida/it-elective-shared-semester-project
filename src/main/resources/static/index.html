@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>EventFinder</title>
+    <link rel="stylesheet" href="css/style.css"/>
+</head>
+<body>
+<header class="topbar">
+    <h1>EventFinder</h1>
+    <nav class="tabs">
+        <button class="tab-btn active" data-tab="search">Search</button>
+        <button class="tab-btn" data-tab="favorites">My Favorites <span id="favCount" class="badge">0</span></button>
+    </nav>
+</header>
+
+<main>
+    <section id="search-tab" class="tab-panel active">
+        <form id="search-form" class="search-form">
+            <div class="field">
+                <label for="latitude">Latitude</label>
+                <input type="number" step="any" id="latitude" value="52.2297" required/>
+            </div>
+            <div class="field">
+                <label for="longitude">Longitude</label>
+                <input type="number" step="any" id="longitude" value="21.0122" required/>
+            </div>
+            <div class="field">
+                <label for="radiusKm">Radius (km)</label>
+                <input type="number" id="radiusKm" value="25" min="1" max="200" required/>
+            </div>
+            <div class="field">
+                <label for="when">When</label>
+                <select id="when">
+                    <option value="today">Today</option>
+                    <option value="tomorrow">Tomorrow</option>
+                    <option value="weekend" selected>This weekend</option>
+                    <option value="week">This week</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="limit">Results</label>
+                <input type="number" id="limit" value="20" min="1" max="50" required/>
+            </div>
+            <div class="field field-action">
+                <button type="button" id="locate-btn">Use my location</button>
+                <button type="submit" id="search-btn">Search</button>
+            </div>
+        </form>
+
+        <p id="search-status" class="status"></p>
+        <div id="results" class="card-grid"></div>
+    </section>
+
+    <section id="favorites-tab" class="tab-panel">
+        <p id="favorites-status" class="status"></p>
+        <div id="favorites" class="card-grid"></div>
+    </section>
+</main>
+
+<script src="js/app.js"></script>
+</body>
+</html>
