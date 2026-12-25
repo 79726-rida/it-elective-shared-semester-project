@@ -223,8 +223,8 @@ remove flow through the UI and via `curl`, as shown above.
 
 | Name | Contribution |
 |---|---|
-| _Your name here_ | Backend (Spring Boot REST API, Eventer.im integration, favorites CRUD, persistence, tests), frontend UI, this README |
-| _Teammate name here_ | _Fill in once the remaining work below is picked up_ |
+| Rida El Kouri | Backend (Spring Boot REST API, Eventer.im integration, favorites CRUD, persistence, tests), frontend UI, this README |
+| _Teammate name (My team mate)_ | _Fill in once the remaining work below is picked up_ |
 
 > **TODO (team):** replace the placeholders above with the real contributors
 > and keep this table in sync with Git history / merged Pull Requests, as
