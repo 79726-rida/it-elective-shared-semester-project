@@ -7,11 +7,45 @@ const resultsEl = document.getElementById("results");
 const favoritesEl = document.getElementById("favorites");
 const favCountEl = document.getElementById("favCount");
 
+let currentUser = null;
+let savedEventIds = new Set();
+let savedFavorites = [];
+
+async function api(path, method = "GET", body) {
+    const res = await fetch(`${API_BASE}${path}`, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : {},
+        body: body ? JSON.stringify(body) : undefined
+    });
+    const text = await res.text();
+    let data = null;
+    try {
+        data = text ? JSON.parse(text) : null;
+    } catch {
+    }
+    if (res.status === 401 && currentUser) {
+        setUser(null);
+    }
+    if (!res.ok) {
+        const fields = Object.entries(data?.fieldErrors || {});
+        const details = fields.map(([field, message]) => `${field} ${message}`).join(", ");
+        const error = new Error(details || data?.message || `Request failed (HTTP ${res.status})`);
+        error.status = res.status;
+        error.fieldErrors = data?.fieldErrors || {};
+        throw error;
+    }
+    return data;
+}
+
 document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-btn").forEach((b) => {
+            b.classList.remove("active");
+            b.removeAttribute("aria-current");
+        });
         document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
         btn.classList.add("active");
+        btn.setAttribute("aria-current", "page");
         document.getElementById(`${btn.dataset.tab}-tab`).classList.add("active");
         if (btn.dataset.tab === "favorites") {
             loadFavorites();
@@ -35,36 +69,70 @@ document.getElementById("locate-btn").addEventListener("click", () => {
     );
 });
 
-searchForm.addEventListener("submit", async (e) => {
+const loadMoreBtn = document.getElementById("load-more-btn");
+let searchParams = null;
+let nextCursor = null;
+
+searchForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    const params = new URLSearchParams({
+    searchParams = new URLSearchParams({
         latitude: document.getElementById("latitude").value,
         longitude: document.getElementById("longitude").value,
         radiusKm: document.getElementById("radiusKm").value,
         when: document.getElementById("when").value,
         limit: document.getElementById("limit").value
     });
-
-    searchStatus.textContent = "Searching...";
+    nextCursor = null;
     resultsEl.innerHTML = "";
-
-    try {
-        const res = await fetch(`${API_BASE}/events/search?${params.toString()}`);
-        if (!res.ok) {
-            throw new Error(`Search failed (HTTP ${res.status})`);
-        }
-        const data = await res.json();
-        renderResults(data.events || []);
-        searchStatus.textContent = `${data.events.length} event(s) found` +
-            (data.total ? ` of ${data.total} total` : "");
-    } catch (err) {
-        searchStatus.textContent = err.message;
-    }
+    loadPage();
 });
 
-function renderResults(events) {
-    resultsEl.innerHTML = "";
-    events.forEach((event) => resultsEl.appendChild(buildSearchCard(event)));
+loadMoreBtn.addEventListener("click", loadPage);
+
+async function loadPage() {
+    const params = new URLSearchParams(searchParams);
+    if (nextCursor) {
+        params.set("cursor", nextCursor);
+    }
+    const requestedSearch = searchParams;
+
+    searchStatus.textContent = "Searching...";
+    loadMoreBtn.hidden = true;
+    showSkeletons(resultsEl);
+    try {
+        const data = await api(`/events/search?${params}`);
+        if (requestedSearch !== searchParams) {
+            return;
+        }
+        removeSkeletons(resultsEl);
+        nextCursor = data.nextCursor;
+        data.events.forEach((event) => resultsEl.appendChild(buildSearchCard(event)));
+        const shown = resultsEl.children.length;
+        searchStatus.textContent = shown === 0
+            ? "No events found. Try a larger radius or another time."
+            : `${shown} event(s) shown` + (data.total ? ` of ${data.total} total` : "");
+    } catch (err) {
+        if (requestedSearch !== searchParams) {
+            return;
+        }
+        removeSkeletons(resultsEl);
+        searchStatus.textContent = `Search failed: ${err.message}`;
+    }
+    loadMoreBtn.hidden = !nextCursor;
+}
+
+function showSkeletons(container) {
+    removeSkeletons(container);
+    for (let i = 0; i < 4; i++) {
+        const skeleton = document.createElement("div");
+        skeleton.className = "event-card skeleton";
+        skeleton.setAttribute("aria-hidden", "true");
+        container.appendChild(skeleton);
+    }
+}
+
+function removeSkeletons(container) {
+    container.querySelectorAll(".skeleton").forEach((el) => el.remove());
 }
 
 function buildSearchCard(event) {
@@ -72,7 +140,7 @@ function buildSearchCard(event) {
     card.className = "event-card";
 
     card.innerHTML = `
-        ${event.imageUrl ? `<img class="thumb" src="${event.imageUrl}" alt="">` : ""}
+        ${event.imageUrl ? `<img class="thumb" src="${escapeHtml(event.imageUrl)}" alt="">` : ""}
         <div class="body">
             <h3>${escapeHtml(event.name)}</h3>
             <div class="meta">${formatDate(event.startsAt)}</div>
@@ -83,78 +151,137 @@ function buildSearchCard(event) {
                 ${event.distanceKm != null ? `<span class="pill">${event.distanceKm.toFixed(1)} km</span>` : ""}
             </div>
             <div class="card-actions">
-                <button class="save-btn" ${event.alreadySaved ? "disabled" : ""}>
-                    ${event.alreadySaved ? "Saved" : "Save to favorites"}
-                </button>
+                <button class="save-btn"></button>
             </div>
+            <p class="field-error" role="alert"></p>
         </div>
     `;
 
     const saveBtn = card.querySelector(".save-btn");
-    saveBtn.addEventListener("click", async () => {
+    const errorEl = card.querySelector(".field-error");
+    saveBtn.dataset.eventId = event.externalEventId;
+    if (event.alreadySaved) {
+        savedEventIds.add(event.externalEventId);
+    }
+    updateSaveButton(saveBtn);
+
+    saveBtn.addEventListener("click", () => requireLogin(async () => {
+        errorEl.textContent = "";
         saveBtn.disabled = true;
         saveBtn.textContent = "Saving...";
         try {
             await saveFavorite(event);
-            saveBtn.textContent = "Saved";
-            refreshFavoriteCount();
         } catch (err) {
-            saveBtn.disabled = false;
-            saveBtn.textContent = "Save to favorites";
-            alert(err.message);
+            if (err.status !== 409) {
+                errorEl.textContent = err.message;
+            }
         }
-    });
+        await refreshSavedEvents();
+        updateSaveButton(saveBtn);
+    }));
 
     return card;
 }
 
-async function saveFavorite(event) {
-    const res = await fetch(`${API_BASE}/favorites`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            externalEventId: event.externalEventId,
-            name: event.name,
-            startsAt: event.startsAt,
-            endsAt: event.endsAt,
-            venueName: event.venueName,
-            city: event.city,
-            categoryKey: event.categoryKey,
-            categoryName: event.categoryName,
-            imageUrl: event.imageUrl,
-            latitude: event.latitude,
-            longitude: event.longitude,
-            isFree: event.isFree,
-            currency: event.currency,
-            minPriceMinor: event.minPriceMinor,
-            notes: ""
-        })
-    });
-    if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.message || `Could not save event (HTTP ${res.status})`);
-    }
+function updateSaveButton(button) {
+    const saved = savedEventIds.has(button.dataset.eventId);
+    button.disabled = saved;
+    button.textContent = saved ? "Saved" : "Save to favorites";
 }
+
+function saveFavorite(event) {
+    return api("/favorites", "POST", {
+        externalEventId: event.externalEventId,
+        name: event.name,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        venueName: event.venueName,
+        city: event.city,
+        categoryKey: event.categoryKey,
+        categoryName: event.categoryName,
+        imageUrl: event.imageUrl,
+        latitude: event.latitude,
+        longitude: event.longitude,
+        isFree: event.isFree,
+        currency: event.currency,
+        minPriceMinor: event.minPriceMinor,
+        notes: ""
+    });
+}
+
+const favoritesFilter = document.getElementById("favorites-filter");
+const categorySelect = document.getElementById("fav-category");
+const statsEl = document.getElementById("favorites-stats");
+let filterTimer = null;
+let favoritesRequest = 0;
+
+favoritesFilter.addEventListener("submit", (e) => e.preventDefault());
+favoritesFilter.addEventListener("input", () => {
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(loadFavorites, 250);
+});
 
 async function loadFavorites() {
+    const request = ++favoritesRequest;
+    favoritesFilter.hidden = !currentUser || savedFavorites.length === 0;
+    if (!currentUser) {
+        favoritesEl.innerHTML = "";
+        statsEl.innerHTML = "";
+        favoritesStatus.textContent = "Log in to see the events you saved.";
+        return;
+    }
+    const params = new URLSearchParams({
+        q: document.getElementById("fav-q").value,
+        category: categorySelect.value,
+        sort: document.getElementById("fav-sort").value,
+        upcomingOnly: document.getElementById("fav-upcoming").checked
+    });
     favoritesStatus.textContent = "Loading...";
-    favoritesEl.innerHTML = "";
     try {
-        const res = await fetch(`${API_BASE}/favorites`);
-        const favorites = await res.json();
+        const [favorites, stats] = await Promise.all([api(`/favorites?${params}`), api("/favorites/stats")]);
+        if (request !== favoritesRequest) {
+            return;
+        }
         renderFavorites(favorites);
-        favoritesStatus.textContent = `${favorites.length} saved event(s)`;
-        favCountEl.textContent = favorites.length;
+        renderStats(stats);
+        favoritesStatus.textContent = savedFavorites.length === 0
+            ? "Nothing saved yet. Search for events and save the ones you like."
+            : `${favorites.length} of ${savedFavorites.length} saved event(s) shown`;
     } catch (err) {
-        favoritesStatus.textContent = "Could not load favorites.";
+        if (request === favoritesRequest && currentUser) {
+            favoritesStatus.textContent = `Could not load favorites: ${err.message}`;
+        }
     }
 }
 
-function refreshFavoriteCount() {
-    fetch(`${API_BASE}/favorites`)
-        .then((res) => res.json())
-        .then((favorites) => (favCountEl.textContent = favorites.length))
-        .catch(() => {});
+function renderStats(stats) {
+    statsEl.innerHTML = stats.map((row) => `
+        <span class="pill">${escapeHtml(row.categoryName)}: ${row.total}
+            (${row.sharePercent}%), ${row.upcoming} upcoming</span>
+    `).join("");
+}
+
+function updateCategoryOptions() {
+    const selected = categorySelect.value;
+    const categories = new Map(savedFavorites
+        .filter((fav) => fav.categoryKey)
+        .map((fav) => [fav.categoryKey, fav.categoryName || fav.categoryKey]));
+    categorySelect.innerHTML = `<option value="">All</option>` + [...categories]
+        .map(([key, name]) => `<option value="${escapeHtml(key)}">${escapeHtml(name)}</option>`)
+        .join("");
+    categorySelect.value = categories.has(selected) ? selected : "";
+}
+
+async function refreshSavedEvents() {
+    try {
+        savedFavorites = currentUser ? await api("/favorites") : [];
+        savedEventIds = new Set(savedFavorites.map((fav) => fav.externalEventId));
+    } catch {
+        return;
+    }
+    favCountEl.textContent = savedEventIds.size;
+    updateCategoryOptions();
+    document.querySelectorAll(".save-btn").forEach(updateSaveButton);
 }
 
 function renderFavorites(favorites) {
@@ -167,33 +294,33 @@ function buildFavoriteCard(fav) {
     card.className = "event-card";
 
     card.innerHTML = `
-        ${fav.imageUrl ? `<img class="thumb" src="${fav.imageUrl}" alt="">` : ""}
+        ${fav.imageUrl ? `<img class="thumb" src="${escapeHtml(fav.imageUrl)}" alt="">` : ""}
         <div class="body">
             <h3>${escapeHtml(fav.name)}</h3>
             <div class="meta">${formatDate(fav.startsAt)}</div>
             <div class="meta">${escapeHtml(fav.venueName || fav.city || "")}</div>
-            <textarea class="notes-box" placeholder="Add a note...">${escapeHtml(fav.notes || "")}</textarea>
+            <textarea class="notes-box" maxlength="1000" aria-label="Note" placeholder="Add a note...">${escapeHtml(fav.notes || "")}</textarea>
             <div class="card-actions">
                 <button class="save-note-btn">Save note</button>
                 <button class="remove-btn">Remove</button>
             </div>
+            <p class="field-error" role="alert"></p>
         </div>
     `;
 
+    const errorEl = card.querySelector(".field-error");
+
     card.querySelector(".save-note-btn").addEventListener("click", async (ev) => {
-        const notes = card.querySelector(".notes-box").value;
-        ev.target.textContent = "Saving...";
+        const button = ev.target;
+        errorEl.textContent = "";
+        button.textContent = "Saving...";
         try {
-            await fetch(`${API_BASE}/favorites/${fav.id}`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ notes })
-            });
-            ev.target.textContent = "Saved";
-            setTimeout(() => (ev.target.textContent = "Save note"), 1200);
+            await api(`/favorites/${fav.id}`, "PUT", { notes: card.querySelector(".notes-box").value });
+            button.textContent = "Saved";
+            setTimeout(() => (button.textContent = "Save note"), 1200);
         } catch (err) {
-            ev.target.textContent = "Save note";
-            alert("Could not save note.");
+            button.textContent = "Save note";
+            errorEl.textContent = `Could not save the note: ${err.message}`;
         }
     });
 
@@ -201,8 +328,13 @@ function buildFavoriteCard(fav) {
         if (!confirm(`Remove "${fav.name}" from favorites?`)) {
             return;
         }
-        await fetch(`${API_BASE}/favorites/${fav.id}`, { method: "DELETE" });
-        loadFavorites();
+        try {
+            await api(`/favorites/${fav.id}`, "DELETE");
+            await refreshSavedEvents();
+            loadFavorites();
+        } catch (err) {
+            errorEl.textContent = `Could not remove the event: ${err.message}`;
+        }
     });
 
     return card;
@@ -221,7 +353,85 @@ function escapeHtml(value) {
     if (value == null) return "";
     const div = document.createElement("div");
     div.textContent = value;
-    return div.innerHTML;
+    return div.innerHTML.replaceAll('"', "&quot;");
 }
 
-refreshFavoriteCount();
+const authDialog = document.getElementById("auth-dialog");
+const authForm = document.getElementById("auth-form");
+const usernameInput = document.getElementById("username");
+const passwordInput = document.getElementById("password");
+let registering = false;
+let afterLogin = null;
+
+async function setUser(user) {
+    currentUser = user;
+    favoritesFilter.reset();
+    document.getElementById("account-name").textContent = user ? user.username : "";
+    document.getElementById("login-btn").hidden = Boolean(user);
+    document.getElementById("logout-btn").hidden = !user;
+    await refreshSavedEvents();
+    loadFavorites();
+}
+
+function requireLogin(action) {
+    if (currentUser) {
+        action();
+    } else {
+        openAuthDialog(action);
+    }
+}
+
+function openAuthDialog(action = null) {
+    afterLogin = action;
+    authForm.reset();
+    setRegistering(false);
+    authDialog.showModal();
+}
+
+function setRegistering(value) {
+    registering = value;
+    const title = registering ? "Create account" : "Log in";
+    document.getElementById("auth-title").textContent = title;
+    document.getElementById("auth-submit").textContent = title;
+    document.getElementById("auth-switch").textContent =
+        registering ? "Already have an account? Log in" : "No account yet? Create one";
+    passwordInput.autocomplete = registering ? "new-password" : "current-password";
+    showAuthErrors({});
+}
+
+function showAuthErrors(fieldErrors, message = "") {
+    document.getElementById("username-error").textContent = fieldErrors.username ? `Username ${fieldErrors.username}` : "";
+    document.getElementById("password-error").textContent = fieldErrors.password ? `Password ${fieldErrors.password}` : "";
+    document.getElementById("auth-error").textContent = message;
+}
+
+document.getElementById("login-btn").addEventListener("click", () => openAuthDialog());
+document.getElementById("auth-cancel").addEventListener("click", () => authDialog.close());
+document.getElementById("auth-switch").addEventListener("click", () => setRegistering(!registering));
+
+document.getElementById("logout-btn").addEventListener("click", async () => {
+    await api("/auth/logout", "POST").catch(() => {});
+    setUser(null);
+});
+
+authForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAuthErrors({});
+    try {
+        const user = await api(registering ? "/auth/register" : "/auth/login", "POST", {
+            username: usernameInput.value.trim(),
+            password: passwordInput.value
+        });
+        const action = afterLogin;
+        authDialog.close();
+        await setUser(user);
+        if (action) {
+            action();
+        }
+    } catch (err) {
+        const hasFieldErrors = Object.keys(err.fieldErrors || {}).length > 0;
+        showAuthErrors(err.fieldErrors || {}, hasFieldErrors ? "" : err.message);
+    }
+});
+
+api("/auth/me").then(setUser).catch(() => setUser(null));
