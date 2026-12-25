@@ -2,10 +2,6 @@ package pl.vistula.eventfinder.dto;
 
 import java.util.List;
 
-/**
- * Simplified, UI-ready view of an Eventer.im event, flattened out of the
- * much larger upstream payload.
- */
 public record EventSummaryDto(
         String externalEventId,
         String name,
