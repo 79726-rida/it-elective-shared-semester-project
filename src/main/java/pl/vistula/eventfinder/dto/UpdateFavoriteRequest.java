@@ -1,4 +1,6 @@
 package pl.vistula.eventfinder.dto;
 
-public record UpdateFavoriteRequest(String notes) {
+import jakarta.validation.constraints.Size;
+
+public record UpdateFavoriteRequest(@Size(max = 1000) String notes) {
 }
