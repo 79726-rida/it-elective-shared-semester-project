@@ -5,11 +5,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Raw response shapes returned by the Eventer.im explore/events endpoint.
- * Only the fields EventFinder actually uses are declared; everything else
- * is ignored by Jackson.
- */
 public final class EventerRawDtos {
 
     private EventerRawDtos() {

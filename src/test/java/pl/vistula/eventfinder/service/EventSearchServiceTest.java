@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -16,12 +17,6 @@ import static org.mockito.Mockito.when;
 
 class EventSearchServiceTest {
 
-    /**
-     * A plain subclass stub rather than a Mockito mock: EventerApiClient is a
-     * concrete class, and mocking concrete classes needs a bytecode-rewriting
-     * mock maker whose JDK support can lag behind very new Java releases.
-     * Overriding the one method we call sidesteps that entirely.
-     */
     private static class StubEventerApiClient extends EventerApiClient {
         private final EventerSearchResponse response;
 
@@ -67,10 +62,10 @@ class EventSearchServiceTest {
         EventerSearchResponse response = new EventerSearchResponse(true,
                 new EventerData(new EventerPage(List.of(raw), "cursor-2"), 1));
 
-        when(favoriteEventRepository.existsByExternalEventId("evt-123")).thenReturn(true);
+        when(favoriteEventRepository.findSavedEventIds(1L, List.of("evt-123"))).thenReturn(Set.of("evt-123"));
         EventSearchService service = new EventSearchService(new StubEventerApiClient(response), favoriteEventRepository);
 
-        EventSearchResultDto result = service.search(52.2297, 21.0122, 25, "weekend", 20, null);
+        EventSearchResultDto result = service.search(1L, 52.2297, 21.0122, 25, "weekend", 20, null);
 
         assertThat(result.events()).hasSize(1);
         assertThat(result.nextCursor()).isEqualTo("cursor-2");
@@ -83,6 +78,9 @@ class EventSearchServiceTest {
         assertThat(summary.city()).isEqualTo("Warszawa");
         assertThat(summary.imageUrl()).isEqualTo("https://img/medium.webp");
         assertThat(summary.alreadySaved()).isTrue();
+
+        var anonymous = service.search(null, 52.2297, 21.0122, 25, "weekend", 20, null).events().get(0);
+        assertThat(anonymous.alreadySaved()).isFalse();
     }
 
     @Test
@@ -90,7 +88,7 @@ class EventSearchServiceTest {
         EventSearchService service = new EventSearchService(
                 new StubEventerApiClient(new EventerSearchResponse(true, null)), favoriteEventRepository);
 
-        EventSearchResultDto result = service.search(0, 0, 10, "today", 10, null);
+        EventSearchResultDto result = service.search(null, 0, 0, 10, "today", 10, null);
 
         assertThat(result.events()).isEmpty();
         assertThat(result.total()).isZero();

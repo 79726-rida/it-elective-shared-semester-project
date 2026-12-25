@@ -9,10 +9,15 @@
 <body>
 <header class="topbar">
     <h1>EventFinder</h1>
-    <nav class="tabs">
-        <button class="tab-btn active" data-tab="search">Search</button>
+    <nav class="tabs" aria-label="Main">
+        <button class="tab-btn active" data-tab="search" aria-current="page">Search</button>
         <button class="tab-btn" data-tab="favorites">My Favorites <span id="favCount" class="badge">0</span></button>
     </nav>
+    <div class="account">
+        <span id="account-name"></span>
+        <button type="button" id="login-btn">Log in</button>
+        <button type="button" id="logout-btn" hidden>Log out</button>
+    </div>
 </header>
 
 <main>
@@ -49,15 +54,60 @@
             </div>
         </form>
 
-        <p id="search-status" class="status"></p>
+        <p id="search-status" class="status" role="status"></p>
         <div id="results" class="card-grid"></div>
+        <button type="button" id="load-more-btn" hidden>Load more</button>
     </section>
 
     <section id="favorites-tab" class="tab-panel">
-        <p id="favorites-status" class="status"></p>
+        <form id="favorites-filter" class="search-form" hidden>
+            <div class="field">
+                <label for="fav-q">Search</label>
+                <input type="search" id="fav-q" maxlength="100" placeholder="Name, note, venue"/>
+            </div>
+            <div class="field">
+                <label for="fav-category">Category</label>
+                <select id="fav-category"></select>
+            </div>
+            <div class="field">
+                <label for="fav-sort">Sort by</label>
+                <select id="fav-sort">
+                    <option value="date">Event date</option>
+                    <option value="saved">Recently saved</option>
+                    <option value="name">Name</option>
+                </select>
+            </div>
+            <label class="checkbox">
+                <input type="checkbox" id="fav-upcoming"/> Upcoming only
+            </label>
+        </form>
+        <div id="favorites-stats" class="tag-row"></div>
+        <p id="favorites-status" class="status" role="status"></p>
         <div id="favorites" class="card-grid"></div>
     </section>
 </main>
+
+<dialog id="auth-dialog" aria-labelledby="auth-title">
+    <form id="auth-form" novalidate>
+        <h2 id="auth-title">Log in</h2>
+        <div class="field">
+            <label for="username">Username</label>
+            <input type="text" id="username" autocomplete="username" autocapitalize="none" maxlength="30"/>
+            <p id="username-error" class="field-error"></p>
+        </div>
+        <div class="field">
+            <label for="password">Password</label>
+            <input type="password" id="password" autocomplete="current-password" maxlength="72"/>
+            <p id="password-error" class="field-error"></p>
+        </div>
+        <p id="auth-error" class="field-error" role="alert"></p>
+        <div class="card-actions">
+            <button type="button" id="auth-cancel">Cancel</button>
+            <button type="submit" id="auth-submit" class="primary">Log in</button>
+        </div>
+        <button type="button" id="auth-switch" class="link-btn">No account yet? Create one</button>
+    </form>
+</dialog>
 
 <script src="js/app.js"></script>
 </body>

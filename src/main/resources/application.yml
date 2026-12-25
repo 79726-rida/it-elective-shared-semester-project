@@ -1,28 +1,48 @@
 server:
-  port: 8080
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      timeout: 7d
+      cookie:
+        http-only: true
+        same-site: strict
+        secure: ${COOKIE_SECURE:false}
 
 spring:
   application:
     name: eventfinder
+  config:
+    import: optional:file:.env[.properties]
   datasource:
-    url: jdbc:h2:file:./data/eventfinder;AUTO_SERVER=TRUE
+    url: jdbc:h2:file:./data/eventfinder-v2;AUTO_SERVER=TRUE;DEFAULT_NULL_ORDERING=HIGH
     driver-class-name: org.h2.Driver
-    username: sa
-    password: ""
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
     show-sql: false
-  h2:
-    console:
-      enabled: true
-      path: /h2-console
+  cache:
+    type: caffeine
+    cache-names: eventer-search
+    caffeine:
+      spec: maximumSize=500,expireAfterWrite=5m
 
 eventer:
   base-url: https://eventer.im/v1
   connect-timeout-ms: 5000
   read-timeout-ms: 8000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  health:
+    db:
+      enabled: false
 
 logging:
   level:

@@ -7,6 +7,7 @@
     --text-muted: #9aa0ab;
     --accent: #6c8cff;
     --accent-dark: #4c66d6;
+    --accent-hover: #3f56bd;
     --success: #4caf7d;
     --danger: #e0636f;
     --radius: 10px;
@@ -54,8 +55,8 @@ header.topbar h1 {
 }
 
 .tab-btn.active {
-    background: var(--accent);
-    border-color: var(--accent);
+    background: var(--accent-dark);
+    border-color: var(--accent-dark);
     color: #fff;
 }
 
@@ -126,15 +127,15 @@ button {
     font-size: 0.9rem;
 }
 
-#search-btn {
-    background: var(--accent);
-    border-color: var(--accent);
+#search-btn, .primary {
+    background: var(--accent-dark);
+    border-color: var(--accent-dark);
     color: #fff;
     font-weight: 600;
 }
 
-#search-btn:hover {
-    background: var(--accent-dark);
+#search-btn:hover, .primary:hover {
+    background: var(--accent-hover);
 }
 
 .status {
@@ -216,8 +217,8 @@ button {
 }
 
 .save-btn {
-    background: var(--accent);
-    border-color: var(--accent);
+    background: var(--accent-dark);
+    border-color: var(--accent-dark);
     color: #fff;
 }
 
@@ -244,4 +245,112 @@ button {
     font-size: 0.85rem;
     resize: vertical;
     min-height: 44px;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.account {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+}
+
+dialog {
+    width: min(360px, calc(100vw - 32px));
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+}
+
+dialog::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+}
+
+dialog form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+dialog h2 {
+    margin: 0;
+    font-size: 1.2rem;
+}
+
+dialog .field input {
+    width: 100%;
+}
+
+.field-error {
+    margin: 0;
+    color: var(--danger);
+    font-size: 0.82rem;
+}
+
+.field-error:empty {
+    display: none;
+}
+
+.checkbox {
+    display: flex;
+    align-items: center;
+    align-self: flex-end;
+    gap: 8px;
+    padding-bottom: 9px;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+}
+
+.link-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--accent);
+    text-decoration: underline;
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+#load-more-btn {
+    display: block;
+    margin: 24px auto 0;
+}
+
+.skeleton {
+    height: 300px;
+    background: linear-gradient(90deg, var(--panel) 25%, var(--panel-light) 50%, var(--panel) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .skeleton {
+        animation: none;
+    }
+}
+
+@media (max-width: 720px) {
+    header.topbar {
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 16px;
+    }
+
+    main {
+        padding: 16px 16px 48px;
+    }
 }

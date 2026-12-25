@@ -5,29 +5,41 @@ project. It lets a user search for nearby events (concerts, markets, sports,
 etc.) via the [Eventer.im](https://eventer.im) public API, and save the ones
 they like to a personal list of favorites with their own notes.
 
+**Live application:** _TODO: add the public URL_ ·
+**API docs:** `/swagger-ui.html` on the running application
+
 ## Table of contents
 
 - [Functionality](#functionality)
 - [Architecture](#architecture)
+- [Database](#database)
+- [Security](#security)
 - [Setup & run instructions](#setup--run-instructions)
+- [Deployment](#deployment)
+- [Tests & CI](#tests--ci)
 - [API examples](#api-examples)
 - [Screenshots](#screenshots)
 - [Demonstration](#demonstration)
 - [Authors & contributions](#authors--contributions)
-- [Project status: what's done, what's left](#project-status-whats-done-whats-left)
+- [Known limitations](#known-limitations)
 
 ## Functionality
 
 - **Search** for events near any latitude/longitude, within a radius, for a
   given time window (today / tomorrow / this weekend / this week), using the
   "Use my location" button or manually entered coordinates.
+- **Load more** results page by page.
+- **Accounts**: register, log in and log out. Searching works without an
+  account; saving asks you to log in and then finishes the save.
 - **Save** a search result to a personal **Favorites** list (one click).
-- **Favorites CRUD**: view all saved events, edit a personal note on each one,
-  and remove a favorite — a full create/read/update/delete workflow backed by
-  a real database, independent of the upstream Eventer.im API.
-- Duplicate favorites, missing records, and upstream API failures are all
-  handled with clear HTTP status codes and JSON error bodies instead of stack
-  traces.
+- **Favorites CRUD**: view your saved events, edit a personal note on each one,
+  and remove a favorite. Every user sees only their own list.
+- **Find favorites** by text (name, note, venue, city), category and "upcoming
+  only"; sort by event date, name or most recently saved.
+- **Category summary**: number, share and upcoming count of saved events per
+  category, computed in SQL.
+- Invalid input, duplicate favorites, missing records, and upstream API
+  failures are all handled with clear HTTP status codes and JSON error bodies.
 
 ## Architecture
 
@@ -36,22 +48,22 @@ Browser (static/index.html + app.js)
         │  fetch() — JSON over HTTP
         ▼
 Spring Boot REST API (this repo)
- ├── controller/   EventSearchController, FavoriteEventController
- ├── service/      EventSearchService, FavoriteEventService
- ├── external/     EventerApiClient  ──────────────▶  https://eventer.im/v1
- ├── repository/   FavoriteEventRepository (Spring Data JPA)
- ├── domain/       FavoriteEvent (JPA entity)
- └── exception/    GlobalExceptionHandler (404 / 409 / 400 / 502 / 500)
+ ├── security/     SecurityConfig (session login, who may call what)
+ ├── controller/   EventSearchController, FavoriteEventController, AuthController
+ ├── service/      EventSearchService, FavoriteEventService, UserService
+ ├── external/     EventerApiClient ──▶ 5-minute cache ──▶ https://eventer.im/v1
+ ├── repository/   FavoriteEventRepository, AppUserRepository (Spring Data JPA)
+ ├── domain/       FavoriteEvent, AppUser (JPA entities)
+ └── exception/    GlobalExceptionHandler (400 / 401 / 404 / 409 / 502 / 500)
         │
         ▼
-   H2 database (file-based, data/eventfinder.mv.db)
+   Flyway migrations ──▶ H2 file (default)  or  PostgreSQL (profile "postgres")
 ```
 
-- **Backend**: Java 21, Spring Boot 3.3 (Web, Data JPA, Validation).
-- **Persistence**: H2, file-based so data survives restarts (easy to demo
-  without installing a separate database server). Swapping in PostgreSQL only
-  needs a different `spring.datasource.*` and the matching JDBC driver — no
-  code changes, since all data access goes through Spring Data JPA.
+- **Backend**: Java 21, Spring Boot 3.3 (Web, Data JPA, Validation, Security,
+  Cache, Actuator).
+- **Persistence**: an H2 file by default, so the app runs without installing
+  anything; PostgreSQL for deployment. The same SQL migrations run on both.
 - **External integration**: `EventerApiClient` wraps the public Eventer.im
   explore/events search endpoint:
   ```
@@ -59,10 +71,51 @@ Spring Boot REST API (this repo)
   ```
   The service layer flattens Eventer's large nested JSON payload into a small
   `EventSummaryDto` the frontend actually needs, and cross-references each
-  event against the favorites table so results already saved are flagged.
+  event against the user's favorites (one query per page) so results already
+  saved are flagged. Identical searches are answered from a cache for 5 minutes.
 - **Frontend**: plain HTML/CSS/JS (no build step), served by Spring Boot as
   static resources, talking to the backend only through `/api/...` JSON
   endpoints.
+
+## Database
+
+```mermaid
+erDiagram
+    app_users ||--o{ favorite_events : saves
+    app_users {
+        bigint id PK
+        varchar username UK
+        varchar password_hash
+        timestamptz created_at
+    }
+    favorite_events {
+        bigint id PK
+        bigint user_id FK
+        varchar external_event_id "unique per user"
+        varchar name
+        timestamptz starts_at
+        varchar category_key
+        varchar notes
+        timestamptz saved_at
+    }
+```
+
+(`favorite_events` also holds a snapshot of the venue, city, price, image and
+coordinates.) The schema is defined by the migrations in
+`src/main/resources/db/migration`; Hibernate only validates against it. The
+category summary uses `GROUP BY`, `COUNT(*) FILTER (...)` and a window function,
+see `FavoriteEventRepository.statsByCategory`.
+
+## Security
+
+- Passwords are stored as BCrypt hashes.
+- Login creates a server-side session. Its cookie is `HttpOnly` (JavaScript
+  cannot read it) and `SameSite=Strict` (other sites cannot make the browser
+  send it, which is why CSRF tokens are not needed).
+- Every favorites query includes the owner's id. Someone else's favorite
+  returns `404`, the same as one that does not exist.
+- Database credentials come from `.env` or environment variables, never from
+  the repository.
 
 ## Setup & run instructions
 
@@ -72,6 +125,18 @@ Spring Boot REST API (this repo)
 - Maven 3.9+ (a wrapper is not included; use a locally installed `mvn`)
 - Internet access (the search feature calls the public Eventer.im API)
 
+### Create your `.env`
+
+Credentials are never stored in the repository. Copy the template and set
+`DB_USER` and `DB_PASSWORD` to values of your choice; `.env` is ignored by Git.
+
+```bash
+cp .env.example .env
+```
+
+The app, Docker Compose and the local database all read this file. Real
+environment variables take priority over it.
+
 ### Run it
 
 ```bash
@@ -80,10 +145,17 @@ mvn spring-boot:run
 
 Then open **http://localhost:8080** in a browser.
 
-### Run the tests
+### Run it with PostgreSQL (Docker)
 
 ```bash
-mvn test
+docker compose up --build
+```
+
+Or start only the database and run the app from Maven:
+
+```bash
+docker compose up -d db
+SPRING_PROFILES_ACTIVE=postgres mvn spring-boot:run
 ```
 
 ### Build a runnable jar
@@ -95,19 +167,69 @@ java -jar target/eventfinder.jar
 
 ### Configuration
 
-All configuration lives in `src/main/resources/application.yml`:
+Defaults live in `src/main/resources/application.yml` and
+`application-postgres.yml`:
 
 | Property | Default | Purpose |
 |---|---|---|
 | `server.port` | `8080` | HTTP port |
-| `spring.datasource.url` | `jdbc:h2:file:./data/eventfinder` | Where favorites are persisted |
+| `spring.datasource.url` | `jdbc:h2:file:./data/eventfinder-v2` | Where favorites are persisted |
 | `eventer.base-url` | `https://eventer.im/v1` | Upstream API base URL |
 | `eventer.connect-timeout-ms` / `read-timeout-ms` | `5000` / `8000` | Upstream call timeouts |
 
-The H2 console is enabled at `/h2-console` (JDBC URL as above, user `sa`, no
-password) for inspecting the favorites table during development.
+Environment variables for deployment:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | – | `postgres` switches from H2 to PostgreSQL |
+| `PORT` | `8080` | HTTP port |
+| `DB_HOST`, `DB_PORT`, `DB_NAME` | `localhost`, `5432`, `eventfinder` | Database address |
+| `DB_USER`, `DB_PASSWORD` | none, required | Database login |
+| `DB_SSLMODE` | `prefer` | `require` for a hosted database |
+| `COOKIE_SECURE` | `false` | `true` when served over HTTPS |
+
+## Deployment
+
+The repository contains a `Dockerfile` and a Render blueprint (`render.yaml`).
+
+1. Create a free PostgreSQL project at [Neon](https://neon.com) and copy the
+   host, database name, user and password of the **direct** (not pooled)
+   connection.
+2. In [Render](https://render.com), choose **New → Blueprint**, connect this
+   repository and enter those four values.
+3. Render builds the image, Flyway creates the tables on first start, and
+   `/actuator/health` tells Render when the app is up.
+
+## Tests & CI
+
+```bash
+mvn test
+```
+
+- Unit tests for the services.
+- Integration tests through the real HTTP API and database: accounts, favorites
+  CRUD, isolation between users, filters, statistics, validation.
+- The Eventer.im client is tested against a local stub server (caching, URL
+  encoding, upstream failures), so the tests need no internet connection.
+- GitHub Actions (`.github/workflows/ci.yml`) runs everything on every pull
+  request, once on H2 and once on PostgreSQL.
 
 ## API examples
+
+The full, interactive documentation is at `/swagger-ui.html`.
+
+### Register and log in
+
+The favorites endpoints need a session. `-c` stores the cookie, `-b` sends it:
+
+```bash
+curl -c cookies.txt -X POST http://localhost:8080/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"username": "anna", "password": "choose-a-password"}'
+```
+
+`POST /api/auth/login` takes the same body, `GET /api/auth/me` returns the
+current user and `POST /api/auth/logout` ends the session.
 
 ### Search events
 
@@ -145,10 +267,12 @@ Returns:
 }
 ```
 
+When `nextCursor` is not null, pass it back as `&cursor=...` to get the next page.
+
 ### Save a favorite (Create)
 
 ```bash
-curl -X POST http://localhost:8080/api/favorites \
+curl -b cookies.txt -X POST http://localhost:8080/api/favorites \
   -H "Content-Type: application/json" \
   -d '{
         "externalEventId": "6b1bd268b609ecf0390c3342",
@@ -169,13 +293,17 @@ curl -X POST http://localhost:8080/api/favorites \
 ### List favorites (Read)
 
 ```bash
-curl http://localhost:8080/api/favorites
+curl -b cookies.txt http://localhost:8080/api/favorites
+curl -b cookies.txt "http://localhost:8080/api/favorites?q=jazz&upcomingOnly=true&sort=name"
+curl -b cookies.txt http://localhost:8080/api/favorites/stats
 ```
+
+`sort` is `date` (default), `saved` or `name`; `category` filters by category key.
 
 ### Update a favorite's note (Update)
 
 ```bash
-curl -X PUT http://localhost:8080/api/favorites/1 \
+curl -b cookies.txt -X PUT http://localhost:8080/api/favorites/1 \
   -H "Content-Type: application/json" \
   -d '{"notes": "Updated note - bring warm clothes"}'
 ```
@@ -183,19 +311,22 @@ curl -X PUT http://localhost:8080/api/favorites/1 \
 ### Remove a favorite (Delete)
 
 ```bash
-curl -X DELETE http://localhost:8080/api/favorites/1
+curl -b cookies.txt -X DELETE http://localhost:8080/api/favorites/1
 ```
 
 ### Error responses
 
 | Situation | Status |
 |---|---|
-| Favorite not found | `404 Not Found` |
-| Saving the same event twice | `409 Conflict` |
-| Invalid request body (missing required field) | `400 Bad Request` |
+| Invalid parameter or request body (`fieldErrors` names the fields) | `400 Bad Request` |
+| Not logged in, or wrong username or password | `401 Unauthorized` |
+| Favorite not found, or it belongs to someone else | `404 Not Found` |
+| Saving the same event twice, or username taken | `409 Conflict` |
 | Eventer.im unreachable or erroring | `502 Bad Gateway` |
 
 ## Screenshots
+
+> **TODO (team):** retake these; they show the version before login and filters.
 
 Search results (dark theme, card grid):
 
@@ -211,77 +342,26 @@ The Favorites tab, with an editable note per event:
 
 ## Demonstration
 
-This milestone was verified by running the app locally
-(`mvn spring-boot:run`) and exercising the full search → save → edit note →
-remove flow through the UI and via `curl`, as shown above.
+> **TODO (team):** link the deployed application here and at the top.
 
-> **TODO (team):** replace this section with a link to the public deployment
-> once it exists (see [Project status](#project-status-whats-done-whats-left)),
-> or with a recording/GIF of the demo if staying at the 3.0/3.5 tier.
+1. Search for events near Warsaw and choose **Load more**.
+2. Choose **Save to favorites**, create an account; the event is saved.
+3. Open **My Favorites**, add a note, filter by category, sort by name.
+4. Log out and register a second user: the favorites list is empty.
 
 ## Authors & contributions
 
 | Name | Contribution |
 |---|---|
 | Rida El Kouri | Backend (Spring Boot REST API, Eventer.im integration, favorites CRUD, persistence, tests), frontend UI, this README |
-| _Teammate name (My team mate)_ | _Fill in once the remaining work below is picked up_ |
+| _TODO: your name_ | Input validation and error handling, search caching, Flyway migrations and PostgreSQL support, user accounts and per-user favorites, favorites search/filter/statistics (API and UI), load-more paging, accessibility, OpenAPI docs, CI, Docker and deployment configuration, related tests |
 
-> **TODO (team):** replace the placeholders above with the real contributors
-> and keep this table in sync with Git history / merged Pull Requests, as
+> **TODO (team):** replace the placeholder above and keep this table in sync with Git history / merged Pull Requests, as
 > required by the grading rubric ("Evidence of collaboration through Git
 > commits and Pull Requests").
 
-## Project status: what's done, what's left
+## Known limitations
 
-This repository intentionally covers roughly **60%** of the full assignment
-scope — a working, tested, end-to-end vertical slice — so the rest of the
-team has a solid, documented base to build the remaining features on as
-separate commits/PRs.
-
-### Done
-
-- Spring Boot REST API with a clean layered structure (controller → service →
-  repository/external client).
-- Real external API integration (Eventer.im) with request mapping, timeouts,
-  and upstream-failure handling (502).
-- Persistent storage (H2) with full CRUD on favorite events (create, list,
-  get one, update note, delete), including conflict (409) and not-found (404)
-  handling.
-- Input validation on the favorites API (`400` with field-level messages).
-- A working, usable web UI (search + favorites tabs) served by the backend,
-  manually tested end-to-end (see screenshots above).
-- Unit tests for both services (`FavoriteEventServiceTest`,
-  `EventSearchServiceTest`) and one full-stack integration test
-  (`FavoriteEventControllerIntegrationTest`) exercising the favorites CRUD
-  lifecycle against a real in-memory database.
-
-### Left to do (~40%)
-
-1. **Authentication & per-user data.** Favorites are currently global (single
-   shared list, no login). Add user accounts (e.g. Spring Security + a
-   `User` entity) and scope `FavoriteEvent` rows to the logged-in user.
-2. **Production database.** Swap the H2 file for PostgreSQL for anything
-   beyond local grading demos; add a `docker-compose.yml` with a Postgres
-   service and the matching Spring profile.
-3. **Public deployment**, mandatory for grades above 3.5 per the rubric
-   (e.g. Railway, Render, Fly.io, or a university-provided VM). Needs a
-   `Dockerfile` and externalized configuration (env vars for DB URL/secrets).
-4. **Pagination.** The search endpoint already returns Eventer's
-   `nextCursor`; the UI needs a "load more" control that passes it back as
-   the `cursor` query parameter.
-5. **Caching / rate-limit protection** for the Eventer.im client (a short-lived
-   cache per query to avoid hammering the upstream API and to make repeated
-   demo searches instant).
-6. **More endpoints/tests**: controller-level tests for
-   `EventSearchController` and the `GlobalExceptionHandler`, plus a documented
-   OpenAPI/Swagger spec (`springdoc-openapi` is a one-dependency addition).
-7. **CI pipeline** (GitHub Actions workflow running `mvn test` on every push/PR)
-   to make the "evidence of collaboration" easy to demonstrate automatically.
-8. **UI polish**: loading skeletons, pagination controls, basic accessibility
-   pass (contrast/labels), and surfacing validation errors from the API in
-   the save-favorite form instead of a plain `alert()`.
-9. **Favorites search/sort/filter** (by date, category, or free-text over the
-   saved notes) once the list grows beyond a handful of items.
-
-Each of the items above is scoped to be a reasonable, independent
-commit/Pull Request for a teammate to pick up.
+- Sessions are kept in memory, so restarting the app logs everyone out.
+- There is no password reset and no limit on failed login attempts.
+- Results depend on what Eventer.im lists for the chosen place.

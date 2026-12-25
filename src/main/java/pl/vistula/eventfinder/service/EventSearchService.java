@@ -12,12 +12,8 @@ import org.springframework.stereotype.Service;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
-/**
- * Searches events via {@link EventerApiClient} and maps the raw upstream
- * payload into the flat {@link EventSummaryDto} shape the frontend consumes,
- * flagging events the user has already saved as favorites.
- */
 @Service
 public class EventSearchService {
 
@@ -33,22 +29,28 @@ public class EventSearchService {
         this.favoriteEventRepository = favoriteEventRepository;
     }
 
-    public EventSearchResultDto search(double latitude, double longitude, int radiusKm,
+    public EventSearchResultDto search(Long userId, double latitude, double longitude, int radiusKm,
                                         String when, int limit, String cursor) {
         EventerSearchResponse response = eventerApiClient.searchEvents(latitude, longitude, radiusKm, when, limit, cursor);
 
-        if (response == null || response.data() == null || response.data().page() == null) {
+        if (response == null || response.data() == null || response.data().page() == null
+                || response.data().page().items() == null) {
             return new EventSearchResultDto(Collections.emptyList(), null, 0);
         }
 
-        List<EventSummaryDto> events = response.data().page().items().stream()
-                .map(this::toSummary)
+        List<EventerEventRaw> items = response.data().page().items();
+        Set<String> savedIds = userId == null || items.isEmpty()
+                ? Set.of()
+                : favoriteEventRepository.findSavedEventIds(userId, items.stream().map(EventerEventRaw::id).toList());
+
+        List<EventSummaryDto> events = items.stream()
+                .map(raw -> toSummary(raw, savedIds.contains(raw.id())))
                 .toList();
 
         return new EventSearchResultDto(events, response.data().page().nextCursor(), response.data().total());
     }
 
-    private EventSummaryDto toSummary(EventerEventRaw raw) {
+    private EventSummaryDto toSummary(EventerEventRaw raw, boolean alreadySaved) {
         String categoryKey = raw.category() != null ? raw.category().key() : null;
         String categoryName = raw.category() != null && raw.category().names() != null
                 ? raw.category().names().getOrDefault("en", raw.category().names().values().stream().findFirst().orElse(null))
@@ -58,8 +60,6 @@ public class EventSearchService {
         Double latitude = raw.place() != null ? raw.place().latitude() : null;
         Double longitude = raw.place() != null ? raw.place().longitude() : null;
         String venueName = raw.venue() != null ? raw.venue().title() : null;
-
-        boolean alreadySaved = favoriteEventRepository.existsByExternalEventId(raw.id());
 
         return new EventSummaryDto(
                 raw.id(),
