@@ -1,12 +1,27 @@
 # EventFinder
 
+[![CI and deploy](https://github.com/79726-rida/it-elective-shared-semester-project/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/79726-rida/it-elective-shared-semester-project/actions/workflows/ci.yml)
+
+## Live on AWS: <https://eventfinder-vistula.duckdns.org>
+
+The application is deployed on **AWS EC2** and publicly available over HTTPS.
+
+| | |
+|---|---|
+| **Application** | <https://eventfinder-vistula.duckdns.org> |
+| **API documentation** | <https://eventfinder-vistula.duckdns.org/swagger-ui.html> |
+| **Hosting** | AWS EC2 (Amazon Linux), Docker Compose, PostgreSQL 16 |
+| **Domain and HTTPS** | DuckDNS subdomain, nginx, Let's Encrypt certificate |
+| **Delivery** | GitHub Actions tests and deploys every merge to `main` |
+
+See [Deployment](#deployment) for how it is set up.
+
+## About
+
 A local event search platform built for the Vistula "IT Elective" shared semester
 project. It lets a user search for nearby events (concerts, markets, sports,
 etc.) via the [Eventer.im](https://eventer.im) public API, and save the ones
 they like to a personal list of favorites with their own notes.
-
-**Live application:** <https://eventfinder-vistula.duckdns.org> ·
-**API docs:** <https://eventfinder-vistula.duckdns.org/swagger-ui.html>
 
 ## Table of contents
 
@@ -395,7 +410,6 @@ curl -b cookies.txt -X DELETE http://localhost:8080/api/favorites/1
 
 ## Screenshots
 
-> **TODO (team):** retake these; they show the version before login and filters.
 
 Search results (dark theme, card grid):
 
