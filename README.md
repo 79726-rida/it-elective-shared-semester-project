@@ -5,8 +5,8 @@ project. It lets a user search for nearby events (concerts, markets, sports,
 etc.) via the [Eventer.im](https://eventer.im) public API, and save the ones
 they like to a personal list of favorites with their own notes.
 
-**Live application:** _TODO: add the public URL_ ·
-**API docs:** `/swagger-ui.html` on the running application
+**Live application:** <https://eventfinder-vistula.duckdns.org> ·
+**API docs:** <https://eventfinder-vistula.duckdns.org/swagger-ui.html>
 
 ## Table of contents
 
@@ -190,6 +190,74 @@ Environment variables for deployment:
 
 ## Deployment
 
+### AWS EC2 with Docker Compose
+
+The live application runs on an Amazon Linux EC2 instance as two containers,
+the Spring Boot app and PostgreSQL, behind nginx. nginx handles HTTPS with a
+Let's Encrypt certificate; neither container is reachable from the internet.
+
+```
+Browser ──https──▶ nginx :443 ──▶ 127.0.0.1:8081 ──▶ app container :8080 ──▶ db container :5432
+```
+
+1. Install Docker with the Compose and Buildx plugins, and clone this repository.
+2. Create `.env` on the server with `APP_PORT=8081`, `DB_NAME`, `DB_USER` and a
+   random `DB_PASSWORD` (for example from `openssl rand -hex 24`).
+3. Create `docker-compose.override.yml` next to `docker-compose.yml`:
+
+   ```yaml
+   services:
+     db:
+       restart: unless-stopped
+       ports: !reset []
+     app:
+       restart: unless-stopped
+       environment:
+         COOKIE_SECURE: "true"
+       ports: !override
+         - "127.0.0.1:${APP_PORT}:8080"
+   ```
+
+4. Run `sudo docker compose up -d --build` and check
+   `curl http://localhost:8081/actuator/health`.
+5. Allow ports 80 and 443 in the security group and point the domain at the
+   server's IP address.
+6. Create `/etc/nginx/conf.d/eventfinder.conf`:
+
+   ```nginx
+   server {
+       listen 80;
+       listen [::]:80;
+       server_name eventfinder-vistula.duckdns.org;
+
+       location / {
+           proxy_pass http://127.0.0.1:8081;
+           proxy_set_header Host $host;
+           proxy_set_header X-Real-IP $remote_addr;
+           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+           proxy_set_header X-Forwarded-Proto $scheme;
+       }
+   }
+   ```
+
+7. Reload nginx and add HTTPS:
+
+   ```bash
+   sudo nginx -t && sudo systemctl reload nginx
+   sudo certbot --nginx -d eventfinder-vistula.duckdns.org --redirect
+   ```
+
+Every merge to `main` is deployed automatically: when the tests pass, GitHub
+Actions connects to the server with a key that can only run the deploy script.
+To deploy by hand, run on the server:
+
+```bash
+git pull --ff-only
+sudo docker compose up -d --build
+```
+
+### Alternative: Render
+
 The repository contains a `Dockerfile` and a Render blueprint (`render.yaml`).
 
 1. Create a free PostgreSQL project at [Neon](https://neon.com) and copy the
@@ -213,6 +281,7 @@ mvn test
   encoding, upstream failures), so the tests need no internet connection.
 - GitHub Actions (`.github/workflows/ci.yml`) runs everything on every pull
   request, once on H2 and once on PostgreSQL.
+  After a merge to `main` it also deploys the application.
 
 ## API examples
 
@@ -342,7 +411,7 @@ The Favorites tab, with an editable note per event:
 
 ## Demonstration
 
-> **TODO (team):** link the deployed application here and at the top.
+The application is live at <https://eventfinder-vistula.duckdns.org>.
 
 1. Search for events near Warsaw and choose **Load more**.
 2. Choose **Save to favorites**, create an account; the event is saved.
@@ -354,9 +423,9 @@ The Favorites tab, with an editable note per event:
 | Name | Contribution |
 |---|---|
 | Rida El Kouri | Backend (Spring Boot REST API, Eventer.im integration, favorites CRUD, persistence, tests), frontend UI, this README |
-| _TODO: your name_ | Input validation and error handling, search caching, Flyway migrations and PostgreSQL support, user accounts and per-user favorites, favorites search/filter/statistics (API and UI), load-more paging, accessibility, OpenAPI docs, CI, Docker and deployment configuration, related tests |
+| Ziad Karoune (79761) | Input validation and error handling, search caching, Flyway migrations and PostgreSQL support, user accounts and per-user favorites, favorites search/filter/statistics (API and UI), load-more paging, accessibility, OpenAPI docs, CI, Docker and deployment configuration, related tests |
 
-> **TODO (team):** replace the placeholder above and keep this table in sync with Git history / merged Pull Requests, as
+> Keep this table in sync with Git history / merged Pull Requests, as
 > required by the grading rubric ("Evidence of collaboration through Git
 > commits and Pull Requests").
 
