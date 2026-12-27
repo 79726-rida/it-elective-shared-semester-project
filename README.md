@@ -40,9 +40,9 @@ they like to a personal list of favorites with their own notes.
 
 ## Functionality
 
-- **Search** for events near any latitude/longitude, within a radius, for a
-  given time window (today / tomorrow / this weekend / this week), using the
-  "Use my location" button or manually entered coordinates.
+- **Search** for events around a city or your current location, within a radius,
+  for a given time window (today / tomorrow / this weekend / this week). Events
+  without a picture get a placeholder image.
 - **Load more** results page by page.
 - **Accounts**: register, log in and log out. Searching works without an
   account; saving asks you to log in and then finishes the save.
@@ -411,7 +411,7 @@ curl -b cookies.txt -X DELETE http://localhost:8080/api/favorites/1
 ## Screenshots
 
 
-Search results (dark theme, card grid):
+Search results:
 
 ![Search results](docs/screenshots/search-results.jpg)
 

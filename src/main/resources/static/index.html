@@ -8,10 +8,13 @@
 </head>
 <body>
 <header class="topbar">
-    <h1>EventFinder</h1>
+    <a class="brand" href="/">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5a8 8 0 0 0-8 8c0 5.6 8 13 8 13s8-7.4 8-13a8 8 0 0 0-8-8zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg>
+        EventFinder
+    </a>
     <nav class="tabs" aria-label="Main">
-        <button class="tab-btn active" data-tab="search" aria-current="page">Search</button>
-        <button class="tab-btn" data-tab="favorites">My Favorites <span id="favCount" class="badge">0</span></button>
+        <button class="tab-btn active" data-tab="search" aria-current="page">Discover</button>
+        <button class="tab-btn" data-tab="favorites">Favorites <span id="favCount" class="badge">0</span></button>
     </nav>
     <div class="account">
         <span id="account-name"></span>
@@ -22,18 +25,45 @@
 
 <main>
     <section id="search-tab" class="tab-panel active">
+        <div class="intro">
+            <h1>Find events near you</h1>
+            <p>Concerts, markets, sports and more. Pick a city or use your location, then save what you like.</p>
+        </div>
         <form id="search-form" class="search-form">
-            <div class="field">
-                <label for="latitude">Latitude</label>
-                <input type="number" step="any" id="latitude" value="52.2297" required/>
+            <div class="field field-wide">
+                <label for="location">Location</label>
+                <select id="location">
+                    <option value="me">My location</option>
+                    <optgroup label="Cities">
+                        <option value="52.2297,21.0122" selected>Warsaw</option>
+                        <option value="50.0647,19.945">Kraków</option>
+                        <option value="51.1079,17.0385">Wrocław</option>
+                        <option value="52.4064,16.9252">Poznań</option>
+                        <option value="54.352,18.6466">Gdańsk</option>
+                        <option value="51.7592,19.456">Łódź</option>
+                        <option value="50.2649,19.0238">Katowice</option>
+                        <option value="53.4285,14.5528">Szczecin</option>
+                        <option value="51.2465,22.5684">Lublin</option>
+                        <option value="53.1235,18.0084">Bydgoszcz</option>
+                        <option value="53.1325,23.1688">Białystok</option>
+                        <option value="54.5189,18.5305">Gdynia</option>
+                        <option value="53.0138,18.5984">Toruń</option>
+                        <option value="50.0412,21.9991">Rzeszów</option>
+                        <option value="50.8661,20.6286">Kielce</option>
+                        <option value="53.7784,20.4801">Olsztyn</option>
+                        <option value="49.2992,19.9496">Zakopane</option>
+                    </optgroup>
+                </select>
             </div>
             <div class="field">
-                <label for="longitude">Longitude</label>
-                <input type="number" step="any" id="longitude" value="21.0122" required/>
-            </div>
-            <div class="field">
-                <label for="radiusKm">Radius (km)</label>
-                <input type="number" id="radiusKm" value="25" min="1" max="200" required/>
+                <label for="radiusKm">Radius</label>
+                <select id="radiusKm">
+                    <option value="5">5 km</option>
+                    <option value="10">10 km</option>
+                    <option value="25" selected>25 km</option>
+                    <option value="50">50 km</option>
+                    <option value="100">100 km</option>
+                </select>
             </div>
             <div class="field">
                 <label for="when">When</label>
@@ -44,13 +74,9 @@
                     <option value="week">This week</option>
                 </select>
             </div>
-            <div class="field">
-                <label for="limit">Results</label>
-                <input type="number" id="limit" value="20" min="1" max="50" required/>
-            </div>
-            <div class="field field-action">
+            <div class="field-action">
                 <button type="button" id="locate-btn">Use my location</button>
-                <button type="submit" id="search-btn">Search</button>
+                <button type="submit" id="search-btn" class="primary">Search</button>
             </div>
         </form>
 
@@ -60,6 +86,10 @@
     </section>
 
     <section id="favorites-tab" class="tab-panel">
+        <div class="intro">
+            <h1>My favorites</h1>
+            <p>Events you saved, with your own notes.</p>
+        </div>
         <form id="favorites-filter" class="search-form" hidden>
             <div class="field">
                 <label for="fav-q">Search</label>
@@ -86,6 +116,39 @@
         <div id="favorites" class="card-grid"></div>
     </section>
 </main>
+
+<footer class="footer">
+    <div class="footer-inner">
+        <section>
+            <h2>EventFinder</h2>
+            <p>Search local events and keep a personal list of the ones you want to visit.</p>
+        </section>
+        <section>
+            <h2>Explore</h2>
+            <ul>
+                <li><button type="button" class="footer-link" data-go="search">Discover events</button></li>
+                <li><button type="button" class="footer-link" data-go="favorites">My favorites</button></li>
+            </ul>
+        </section>
+        <section>
+            <h2>Resources</h2>
+            <ul>
+                <li><a href="/swagger-ui.html">API documentation</a></li>
+                <li><a href="https://github.com/79726-rida/it-elective-shared-semester-project">Source code</a></li>
+                <li><a href="https://eventer.im">Event data by Eventer.im</a></li>
+            </ul>
+        </section>
+        <section>
+            <h2>Project</h2>
+            <ul>
+                <li>Rida El Kouri</li>
+                <li>Ziad Karoune</li>
+                <li>IT Elective, Vistula University</li>
+            </ul>
+        </section>
+    </div>
+    <p class="footer-note">EventFinder, semester project 2026/2027</p>
+</footer>
 
 <dialog id="auth-dialog" aria-labelledby="auth-title">
     <form id="auth-form" novalidate>
