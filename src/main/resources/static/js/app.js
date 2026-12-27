@@ -37,55 +37,118 @@ async function api(path, method = "GET", body) {
     return data;
 }
 
-document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab-btn").forEach((b) => {
-            b.classList.remove("active");
-            b.removeAttribute("aria-current");
-        });
-        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-        btn.classList.add("active");
-        btn.setAttribute("aria-current", "page");
-        document.getElementById(`${btn.dataset.tab}-tab`).classList.add("active");
-        if (btn.dataset.tab === "favorites") {
-            loadFavorites();
+function showTab(name) {
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+        const active = btn.dataset.tab === name;
+        btn.classList.toggle("active", active);
+        if (active) {
+            btn.setAttribute("aria-current", "page");
+        } else {
+            btn.removeAttribute("aria-current");
         }
+    });
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+        panel.classList.toggle("active", panel.id === `${name}-tab`);
+    });
+    if (name === "favorites") {
+        loadFavorites();
+    }
+}
+
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => showTab(btn.dataset.tab));
+});
+
+document.querySelectorAll("[data-go]").forEach((link) => {
+    link.addEventListener("click", () => {
+        showTab(link.dataset.go);
+        window.scrollTo(0, 0);
     });
 });
 
-document.getElementById("locate-btn").addEventListener("click", () => {
-    if (!navigator.geolocation) {
-        searchStatus.textContent = "Geolocation is not supported by this browser.";
-        return;
+const MY_LOCATION = "me";
+const PAGE_SIZE = 20;
+const locationSelect = document.getElementById("location");
+const locateBtn = document.getElementById("locate-btn");
+const searchBtn = document.getElementById("search-btn");
+let lastCity = locationSelect.value;
+let myPosition = null;
+
+locationSelect.addEventListener("change", () => {
+    if (locationSelect.value === MY_LOCATION) {
+        useMyLocation();
+    } else {
+        lastCity = locationSelect.value;
     }
-    navigator.geolocation.getCurrentPosition(
-        (pos) => {
-            document.getElementById("latitude").value = pos.coords.latitude.toFixed(6);
-            document.getElementById("longitude").value = pos.coords.longitude.toFixed(6);
-        },
-        () => {
-            searchStatus.textContent = "Could not read your location.";
-        }
-    );
 });
+
+locateBtn.addEventListener("click", useMyLocation);
+
+async function useMyLocation() {
+    locationSelect.value = MY_LOCATION;
+    searchBtn.disabled = true;
+    locateBtn.disabled = true;
+    searchStatus.textContent = "Finding your location...";
+    try {
+        myPosition = await currentPosition();
+        startSearch();
+    } catch (err) {
+        locationSelect.value = lastCity;
+        searchStatus.textContent = `${err.message} Please choose a city instead.`;
+    } finally {
+        searchBtn.disabled = false;
+        locateBtn.disabled = false;
+    }
+}
+
+function currentPosition() {
+    return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) {
+            reject(new Error("This browser cannot share your location."));
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ latitude: pos.coords.latitude.toFixed(4), longitude: pos.coords.longitude.toFixed(4) }),
+            (err) => reject(new Error(err.code === err.PERMISSION_DENIED
+                ? "Location access is blocked."
+                : "Your location could not be found.")),
+            { timeout: 10000 }
+        );
+    });
+}
+
+function selectedPlace() {
+    if (locationSelect.value === MY_LOCATION) {
+        return { ...myPosition, label: "you" };
+    }
+    const [latitude, longitude] = locationSelect.value.split(",");
+    return { latitude, longitude, label: locationSelect.selectedOptions[0].textContent };
+}
 
 const loadMoreBtn = document.getElementById("load-more-btn");
 let searchParams = null;
 let nextCursor = null;
+let searchPlace = "";
 
 searchForm.addEventListener("submit", (e) => {
     e.preventDefault();
+    startSearch();
+});
+
+function startSearch() {
+    const place = selectedPlace();
+    searchPlace = place.label;
     searchParams = new URLSearchParams({
-        latitude: document.getElementById("latitude").value,
-        longitude: document.getElementById("longitude").value,
+        latitude: place.latitude,
+        longitude: place.longitude,
         radiusKm: document.getElementById("radiusKm").value,
         when: document.getElementById("when").value,
-        limit: document.getElementById("limit").value
+        limit: PAGE_SIZE
     });
     nextCursor = null;
     resultsEl.innerHTML = "";
     loadPage();
-});
+}
 
 loadMoreBtn.addEventListener("click", loadPage);
 
@@ -109,8 +172,8 @@ async function loadPage() {
         data.events.forEach((event) => resultsEl.appendChild(buildSearchCard(event)));
         const shown = resultsEl.children.length;
         searchStatus.textContent = shown === 0
-            ? "No events found. Try a larger radius or another time."
-            : `${shown} event(s) shown` + (data.total ? ` of ${data.total} total` : "");
+            ? `No events found near ${searchPlace}. Try a larger radius or another time.`
+            : `Showing ${shown}` + (data.total ? ` of ${data.total}` : "") + ` events near ${searchPlace}`;
     } catch (err) {
         if (requestedSearch !== searchParams) {
             return;
@@ -135,12 +198,23 @@ function removeSkeletons(container) {
     container.querySelectorAll(".skeleton").forEach((el) => el.remove());
 }
 
+const PLACEHOLDER_IMAGE = "img/event-placeholder.svg";
+
+function thumbnail(imageUrl) {
+    return `<img class="thumb" src="${escapeHtml(imageUrl || PLACEHOLDER_IMAGE)}" alt="">`;
+}
+
+function replaceBrokenImage(card) {
+    const image = card.querySelector(".thumb");
+    image.addEventListener("error", () => (image.src = PLACEHOLDER_IMAGE), { once: true });
+}
+
 function buildSearchCard(event) {
     const card = document.createElement("div");
     card.className = "event-card";
 
     card.innerHTML = `
-        ${event.imageUrl ? `<img class="thumb" src="${escapeHtml(event.imageUrl)}" alt="">` : ""}
+        ${thumbnail(event.imageUrl)}
         <div class="body">
             <h3>${escapeHtml(event.name)}</h3>
             <div class="meta">${formatDate(event.startsAt)}</div>
@@ -157,6 +231,7 @@ function buildSearchCard(event) {
         </div>
     `;
 
+    replaceBrokenImage(card);
     const saveBtn = card.querySelector(".save-btn");
     const errorEl = card.querySelector(".field-error");
     saveBtn.dataset.eventId = event.externalEventId;
@@ -294,7 +369,7 @@ function buildFavoriteCard(fav) {
     card.className = "event-card";
 
     card.innerHTML = `
-        ${fav.imageUrl ? `<img class="thumb" src="${escapeHtml(fav.imageUrl)}" alt="">` : ""}
+        ${thumbnail(fav.imageUrl)}
         <div class="body">
             <h3>${escapeHtml(fav.name)}</h3>
             <div class="meta">${formatDate(fav.startsAt)}</div>
@@ -308,6 +383,7 @@ function buildFavoriteCard(fav) {
         </div>
     `;
 
+    replaceBrokenImage(card);
     const errorEl = card.querySelector(".field-error");
 
     card.querySelector(".save-note-btn").addEventListener("click", async (ev) => {
@@ -435,3 +511,4 @@ authForm.addEventListener("submit", async (e) => {
 });
 
 api("/auth/me").then(setUser).catch(() => setUser(null));
+startSearch();
