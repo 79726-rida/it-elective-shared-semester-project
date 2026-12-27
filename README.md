@@ -1,6 +1,13 @@
 # EventFinder
 
-[![CI and deploy](https://github.com/79726-rida/it-elective-shared-semester-project/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/79726-rida/it-elective-shared-semester-project/actions/workflows/ci.yml)
+[![CI && CD](https://github.com/79726-rida/it-elective-shared-semester-project/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/79726-rida/it-elective-shared-semester-project/actions/workflows/ci.yml)
+
+## Authors & contributions
+
+| Name | Contribution |
+|---|---|
+| Rida El Kouri (79726) | Backend (Spring Boot REST API, Eventer.im integration, favorites CRUD, persistence, tests), frontend UI, this README |
+| Ziad Karoune (79761) | Input validation and error handling, search caching, Flyway migrations and PostgreSQL support, user accounts and per-user favorites, favorites search/filter/statistics (API and UI), load-more paging, UI redesign with city search, accessibility, OpenAPI docs, Docker, AWS deployment with HTTPS, CI and automatic deployment, related tests |
 
 ## Live on AWS: <https://eventfinder-vistula.duckdns.org>
 
@@ -25,6 +32,7 @@ they like to a personal list of favorites with their own notes.
 
 ## Table of contents
 
+- [Authors & contributions](#authors--contributions)
 - [Functionality](#functionality)
 - [Architecture](#architecture)
 - [Database](#database)
@@ -35,7 +43,6 @@ they like to a personal list of favorites with their own notes.
 - [API examples](#api-examples)
 - [Screenshots](#screenshots)
 - [Demonstration](#demonstration)
-- [Authors & contributions](#authors--contributions)
 - [Known limitations](#known-limitations)
 
 ## Functionality
@@ -267,7 +274,7 @@ Actions builds the jar and sends it to the server with a key that can only run
 the deploy script. The server packs the jar with `Dockerfile.runtime`, so it
 never has to compile anything, and returns to the previous version if the new
 one does not become healthy.
-To deploy without a new merge, open **Actions → CI and deploy → Run workflow**.
+To deploy without a new merge, open **Actions → CI && CD → Run workflow**.
 
 ### Alternative: Render
 
@@ -292,9 +299,8 @@ mvn test
   CRUD, isolation between users, filters, statistics, validation.
 - The Eventer.im client is tested against a local stub server (caching, URL
   encoding, upstream failures), so the tests need no internet connection.
-- GitHub Actions (`.github/workflows/ci.yml`) runs everything on every pull
-  request, once on H2 and once on PostgreSQL.
-  After a merge to `main` it also deploys the application.
+- GitHub Actions (`.github/workflows/ci.yml`) runs all tests on every push to
+  `main`, once on H2 and once on PostgreSQL, and deploys only if both pass.
 
 ## API examples
 
@@ -408,18 +414,7 @@ curl -b cookies.txt -X DELETE http://localhost:8080/api/favorites/1
 
 ## Screenshots
 
-
-Search results:
-
-![Search results](docs/screenshots/search-results.jpg)
-
-Saving an event to favorites:
-
-![Event saved](docs/screenshots/event-saved.jpg)
-
-The Favorites tab, with an editable note per event:
-
-![My Favorites](docs/screenshots/my-favorites.jpg)
+![EventFinder home page](docs/screenshots/herosection.png)
 
 ## Demonstration
 
@@ -427,19 +422,8 @@ The application is live at <https://eventfinder-vistula.duckdns.org>.
 
 1. Search for events near Warsaw and choose **Load more**.
 2. Choose **Save to favorites**, create an account; the event is saved.
-3. Open **My Favorites**, add a note, filter by category, sort by name.
+3. Open **Favorites**, add a note, filter by category, sort by name.
 4. Log out and register a second user: the favorites list is empty.
-
-## Authors & contributions
-
-| Name | Contribution |
-|---|---|
-| Rida El Kouri | Backend (Spring Boot REST API, Eventer.im integration, favorites CRUD, persistence, tests), frontend UI, this README |
-| Ziad Karoune (79761) | Input validation and error handling, search caching, Flyway migrations and PostgreSQL support, user accounts and per-user favorites, favorites search/filter/statistics (API and UI), load-more paging, accessibility, OpenAPI docs, CI, Docker and deployment configuration, related tests |
-
-> Keep this table in sync with Git history / merged Pull Requests, as
-> required by the grading rubric ("Evidence of collaboration through Git
-> commits and Pull Requests").
 
 ## Known limitations
 
