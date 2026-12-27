@@ -263,13 +263,11 @@ Browser ──https──▶ nginx :443 ──▶ 127.0.0.1:8081 ──▶ app c
    ```
 
 Every merge to `main` is deployed automatically: when the tests pass, GitHub
-Actions connects to the server with a key that can only run the deploy script.
-To deploy by hand, run on the server:
-
-```bash
-git pull --ff-only
-sudo docker compose up -d --build
-```
+Actions builds the jar and sends it to the server with a key that can only run
+the deploy script. The server packs the jar with `Dockerfile.runtime`, so it
+never has to compile anything, and returns to the previous version if the new
+one does not become healthy.
+To deploy without a new merge, open **Actions → CI and deploy → Run workflow**.
 
 ### Alternative: Render
 
