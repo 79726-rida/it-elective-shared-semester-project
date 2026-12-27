@@ -1,9 +1,10 @@
-name: CI
+name: CI and deploy
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -49,3 +50,35 @@ jobs:
           java-version: 21
           cache: maven
       - run: mvn -B verify
+
+  deploy:
+    name: Deploy to AWS
+    needs: [test-h2, test-postgres]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: deploy-aws
+      cancel-in-progress: false
+    steps:
+      - name: Update the application on the server
+        env:
+          AWS_HOST: ${{ secrets.AWS_HOST }}
+          AWS_USER: ${{ secrets.AWS_USER }}
+          AWS_SSH_KEY: ${{ secrets.AWS_SSH_KEY }}
+          AWS_HOST_KEY: ${{ secrets.AWS_HOST_KEY }}
+        run: |
+          for name in AWS_HOST AWS_USER AWS_SSH_KEY AWS_HOST_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repository secret $name is missing"
+              exit 1
+            fi
+          done
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$AWS_SSH_KEY" > ~/.ssh/deploy
+          printf '%s %s\n' "$AWS_HOST" "$AWS_HOST_KEY" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "$AWS_USER@$AWS_HOST" deploy
