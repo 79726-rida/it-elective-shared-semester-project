@@ -346,6 +346,12 @@ button:disabled {
     flex: 1;
 }
 
+.calendar-link {
+    align-self: flex-start;
+    color: var(--ink);
+    font-size: 0.86rem;
+}
+
 .notes-box {
     min-height: 64px;
     margin: 4px 0;

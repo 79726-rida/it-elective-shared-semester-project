@@ -374,6 +374,7 @@ function buildFavoriteCard(fav) {
             <h3>${escapeHtml(fav.name)}</h3>
             <div class="meta">${formatDate(fav.startsAt)}</div>
             <div class="meta">${escapeHtml(fav.venueName || fav.city || "")}</div>
+            ${fav.startsAt ? `<a class="calendar-link" href="${API_BASE}/favorites/${fav.id}/calendar">Add to calendar</a>` : ""}
             <textarea class="notes-box" maxlength="1000" aria-label="Note" placeholder="Add a note...">${escapeHtml(fav.notes || "")}</textarea>
             <div class="card-actions">
                 <button class="save-note-btn">Save note</button>
