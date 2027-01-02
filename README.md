@@ -8,6 +8,7 @@
 |---|---|
 | Rida El Kouri (79726) | Backend (Spring Boot REST API, Eventer.im integration, favorites CRUD, persistence, tests), frontend UI, this README |
 | Ziad Karoune (79761) | Input validation and error handling, search caching, Flyway migrations and PostgreSQL support, user accounts and per-user favorites, favorites search/filter/statistics (API and UI), load-more paging, UI redesign with city search, accessibility, OpenAPI docs, Docker, AWS deployment with HTTPS, CI and automatic deployment, related tests |
+| Meryem Abbassi (79757) | Calendar export of saved events: iCalendar (`.ics`) service and REST endpoint, "Add to calendar" link in the UI, unit and integration tests, documentation of the feature |
 
 ## Live on AWS: <https://eventfinder-vistula.duckdns.org>
 
@@ -58,6 +59,8 @@ they like to a personal list of favorites with their own notes.
   and remove a favorite. Every user sees only their own list.
 - **Find favorites** by text (name, note, venue, city), category and "upcoming
   only"; sort by event date, name or most recently saved.
+- **Add to calendar**: download a saved event as an `.ics` file for Google
+  Calendar, Apple Calendar or Outlook.
 - **Category summary**: number, share and upcoming count of saved events per
   category, computed in SQL.
 - Invalid input, duplicate favorites, missing records, and upstream API
@@ -72,7 +75,7 @@ Browser (static/index.html + app.js)
 Spring Boot REST API (this repo)
  ├── security/     SecurityConfig (session login, who may call what)
  ├── controller/   EventSearchController, FavoriteEventController, AuthController
- ├── service/      EventSearchService, FavoriteEventService, UserService
+ ├── service/      EventSearchService, FavoriteEventService, CalendarExportService, UserService
  ├── external/     EventerApiClient ──▶ 5-minute cache ──▶ https://eventer.im/v1
  ├── repository/   FavoriteEventRepository, AppUserRepository (Spring Data JPA)
  ├── domain/       FavoriteEvent, AppUser (JPA entities)
@@ -387,6 +390,15 @@ curl -b cookies.txt http://localhost:8080/api/favorites/stats
 ```
 
 `sort` is `date` (default), `saved` or `name`; `category` filters by category key.
+
+### Download a favorite as a calendar file
+
+```bash
+curl -b cookies.txt -o event.ics http://localhost:8080/api/favorites/1/calendar
+```
+
+Returns `text/calendar` (iCalendar, RFC 5545) with the name, dates, place and
+note. An event without a date returns `404`.
 
 ### Update a favorite's note (Update)
 

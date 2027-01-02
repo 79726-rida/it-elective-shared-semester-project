@@ -5,12 +5,14 @@ import pl.vistula.eventfinder.dto.FavoriteEventResponse;
 import pl.vistula.eventfinder.dto.SaveFavoriteRequest;
 import pl.vistula.eventfinder.dto.UpdateFavoriteRequest;
 import pl.vistula.eventfinder.security.AppUserPrincipal;
+import pl.vistula.eventfinder.service.CalendarExportService;
 import pl.vistula.eventfinder.service.FavoriteEventService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,9 +34,12 @@ import java.util.List;
 public class FavoriteEventController {
 
     private final FavoriteEventService favoriteEventService;
+    private final CalendarExportService calendarExportService;
 
-    public FavoriteEventController(FavoriteEventService favoriteEventService) {
+    public FavoriteEventController(FavoriteEventService favoriteEventService,
+                                   CalendarExportService calendarExportService) {
         this.favoriteEventService = favoriteEventService;
+        this.calendarExportService = calendarExportService;
     }
 
     @Operation(summary = "Save an event")
@@ -70,6 +75,15 @@ public class FavoriteEventController {
     @GetMapping("/{id}")
     public FavoriteEventResponse findById(@AuthenticationPrincipal AppUserPrincipal user, @PathVariable Long id) {
         return FavoriteEventResponse.from(favoriteEventService.findById(user.getId(), id));
+    }
+
+    @Operation(summary = "Download one saved event as a calendar (.ics) file")
+    @GetMapping(value = "/{id}/calendar", produces = "text/calendar;charset=UTF-8")
+    public ResponseEntity<String> calendar(@AuthenticationPrincipal AppUserPrincipal user, @PathVariable Long id) {
+        String calendar = calendarExportService.toCalendar(favoriteEventService.findById(user.getId(), id));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"event-" + id + ".ics\"")
+                .body(calendar);
     }
 
     @Operation(summary = "Change the note")
